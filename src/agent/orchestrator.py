@@ -144,7 +144,20 @@ _DEFAULT_ABLATION = {
     "use_kg": True,
     "use_routing": True,
     "use_planning": True,
+    # When False (use_routing stays True), Stage 1 extraction still runs but
+    # Stage 2 cluster classification is replaced by a fixed template
+    # (no-routing-isolated ablation).
+    "use_cluster_routing": True,
 }
+
+
+def _ekg_untyped() -> bool:
+    """True when the untyped-EKG ablation is active (EKG_UNTYPED env flag).
+
+    In that condition every causal edge is a single untyped RELATED_TO relation,
+    so prompt fragments that enumerate typed edge vocabulary switch to generic
+    phrasing. Default (flag unset) leaves all prompts byte-identical."""
+    return os.getenv("EKG_UNTYPED", "").strip().lower() in ("1", "true", "yes", "on")
 
 # ── State ─────────────────────────────────────────────────────────────────────
 
@@ -583,6 +596,24 @@ def _inject_defaults(state: PipelineState) -> dict:
 
 # ── Node 2: Classify Cluster ───────────────────────────────────────────────
 
+def _inject_fixed_cluster(state: PipelineState) -> dict:
+    """Ablation node (no-routing-isolated): replaces ONLY Stage 2 with the fixed
+    life_safety_operations/shelter_placement template. Stage 1 has already run,
+    so the LLM-extracted area/hazard/criticality are passed through unchanged."""
+    print(
+        f"\n{SEP}\n[ABLATION] Cluster routing disabled -- fixed template "
+        f"life_safety_operations/shelter_placement\n{SEP}")
+    details = get_prompt_details("life_safety_operations", "shelter_placement") or {}
+    return {
+        **state,
+        "cluster": "life_safety_operations",
+        "query_type": "shelter_placement",
+        "prompt_objective": details.get("objective", "Conduct analysis per core logic."),
+        "prompt_key_datasets": details.get("key_datasets", []),
+        "prompt_core_logic": details.get("core_logic", "Execute analysis based on user query."),
+    }
+
+
 def classify_cluster(state: PipelineState) -> dict:
     """Step 2: Routes query to one of the 3 active-event clusters."""
     print(f"\n{SEP}\nSTEP 2: Classify Cluster\n{SEP}")
@@ -700,12 +731,16 @@ def _make_plan_node(cfg: dict):
             "compound", "propagat", "chain", "dependen",
         )
         needs_causal_chain = any(t in user_q.lower() for t in causal_triggers)
+        _rel_v = ("the RELATED_TO relations you retrieved" if _ekg_untyped()
+                  else "the relation types you retrieved (INCREASES, REDUCES, TRIGGERS, REQUIRES)")
+        _chain_ex = ("rainfall RELATED_TO runoff RELATED_TO flood_occurrence RELATED_TO hospital_operations"
+                     if _ekg_untyped()
+                     else "rainfall INCREASES runoff INCREASES flood_occurrence REDUCES hospital_operations")
         causal_block = (
             "\n4. After your numbered plan, append a single line labelled "
-            "'EXPECTED CAUSAL CHAIN:' naming 2-4 concepts from the KG connected by the "
-            "relation types you retrieved (INCREASES, REDUCES, TRIGGERS, REQUIRES). "
-            "Example: 'EXPECTED CAUSAL CHAIN: rainfall INCREASES runoff INCREASES "
-            "flood_occurrence REDUCES hospital_operations'. This chain is the reasoning "
+            "'EXPECTED CAUSAL CHAIN:' naming 2-4 concepts from the KG connected by "
+            f"{_rel_v}. "
+            f"Example: 'EXPECTED CAUSAL CHAIN: {_chain_ex}'. This chain is the reasoning "
             "backbone the execute step must restate in the final answer.\n"
             if needs_causal_chain else ""
         )
@@ -905,7 +940,7 @@ def _make_execute_node(cfg: dict):
             "dimension explicitly in the answer? "
             "(c) IF the question asks 'how', 'why', about cascades, drivers, or impacts — "
             "did I name the causal chain using concept identifiers from the KG "
-            "(e.g. 'flood_occurrence INCREASES power_disruption REDUCES hospital_operations')? "
+            f"(e.g. '{'flood_occurrence RELATED_TO power_disruption RELATED_TO hospital_operations' if _ekg_untyped() else 'flood_occurrence INCREASES power_disruption REDUCES hospital_operations'}')? "
             "(d) are my recommendations gated by the Criticality level above? "
             "(e) IF the question asks for a multi-county or regional aggregate, did I sum across "
             "the FULL set of named counties (not just one or two)? "
@@ -1068,7 +1103,10 @@ def build_orchestrator(ablation: dict | None = None):
     # Steps 1-2: routing or inject defaults
     if cfg["use_routing"]:
         graph.add_node("extract", extract_context_and_criticality)
-        graph.add_node("classify", classify_cluster)
+        if cfg.get("use_cluster_routing", True):
+            graph.add_node("classify", classify_cluster)
+        else:
+            graph.add_node("classify", _inject_fixed_cluster)
         graph.add_edge("extract", "classify")
         graph.add_edge("classify", plan_entry)
         graph.set_entry_point("extract")

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
 import sys
 from pathlib import Path
 
@@ -36,7 +37,8 @@ logger = logging.getLogger("load_neo4j")
 
 # ── Config paths ─────────────────────────────────────────────────────────────
 DDCG_PATH = PROJECT_ROOT / "configs" / "graph" / "ddcg.json"
-EKG_PATH = PROJECT_ROOT / "configs" / "graph" / "ekg_curated.json"
+EKG_PATH = Path(os.getenv("EKG_JSON_PATH")) if os.getenv("EKG_JSON_PATH") \
+    else PROJECT_ROOT / "configs" / "graph" / "ekg_curated.json"
 
 
 def print_stats(graph: ContextGraph) -> None:

@@ -107,6 +107,14 @@ for MODEL in "${MODELS[@]}"; do
 done
 ```
 
+Two further ablations reported in the appendix are also available as presets:
+`no-routing-isolated` (keeps Stage-1 extraction, replaces only the cluster
+classifier with a fixed template) and `untyped-ekg` (collapses every typed
+causal edge to a single `RELATED_TO`). The latter reads its graph from a second
+Neo4j instance: load `configs/graph/ekg_untyped.json` into it via
+`EKG_JSON_PATH=configs/graph/ekg_untyped.json NEO4J_URI=bolt://localhost:7688 python scripts/load_neo4j.py`,
+then run with `UNTYPED_NEO4J_URI=bolt://localhost:7688 --ablation untyped-ekg`.
+
 Two model-specific quirks are worth flagging:
 
 - **Llama 3.1 8B** refuses Stage 1/2 JSON prompts as safety violations unless `response_format=json_object` is bound at the LLM call site. `src/agent/orchestrator.py` does this automatically based on the model name, so the `--pipeline-model` flag is enough.

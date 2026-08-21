@@ -1212,6 +1212,8 @@ _ABLATION_PRESETS: dict[str, dict] = {
     "full":        {},
     "no-tavily":   {"use_tavily": False},
     "no-routing":  {"use_routing": False},
+    "no-routing-isolated": {"use_cluster_routing": False},
+    "untyped-ekg": {"_untyped_ekg": True},
     "no-plan":     {"use_planning": False},
     "react":       None,   # special: use run_pipeline() instead of orchestrator
     "llm-only":    {"use_kg": False, "use_tavily": False},   # DB queries still run; no KG
@@ -1492,6 +1494,14 @@ def run_incident_benchmark(
               "schema retrieved by lexical keyword scoring of table/column metadata.")
     else:
         os.environ.pop("LEXICAL_SCHEMA_LINK", None)
+    if raw_flags.pop("_untyped_ekg", False):
+        os.environ["EKG_UNTYPED"] = "1"
+        _untyped_uri = os.environ.get("UNTYPED_NEO4J_URI", "bolt://localhost:7688")
+        os.environ["NEO4J_URI"] = _untyped_uri
+        print(f"[ABLATION] untyped-ekg -- typed causal edges collapsed to RELATED_TO; "
+              f"graph tools routed to {_untyped_uri} (load configs/graph/ekg_untyped.json there).")
+    else:
+        os.environ.pop("EKG_UNTYPED", None)
     pipeline_mode = raw_flags.pop("_pipeline_mode", None)
     if pipeline_mode:
         os.environ["PIPELINE_MODE"] = pipeline_mode
