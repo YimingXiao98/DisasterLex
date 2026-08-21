@@ -1,6 +1,6 @@
 # DisasterLex
 
-Code, data, and per-seed result artifacts for the EMNLP 2026 submission *DisasterLex: Knowledge-Graph-Mediated Agentic Question Answering for Disaster Analytics*.
+Code, data, and per-seed result artifacts for *DisasterLex: An Expert Concept-to-Schema Knowledge Graph for Geospatial Reasoning in Disaster Analytics*, accepted to the **Findings of EMNLP 2026**.
 
 When an emergency analyst types a question into a database query interface during a developing hurricane or wildfire, the bottleneck is rarely language understanding. The hard part is **schema selection**: choosing which of 36 heterogeneous tables (hazard exposure, social vulnerability, lifeline infrastructure, community resilience...) carry the columns that answer the question, and which causal relations between those tables matter. DisasterLex addresses this by interposing an **Expert Knowledge Graph (EKG)** of 107 curated concepts and 117 typed causal edges between the user's question and a relational backend. A small orchestration pipeline shaped by the operational structure of incident command runs the rest of the system on top of that.
 
@@ -147,7 +147,7 @@ The orchestrator is a four-stage directed graph in LangGraph, one node per stage
 3. **Causal-informed planning** is a ReAct agent that retrieves causal edges from the EKG and produces a structured analysis plan.
 4. **Tool-augmented execution** is a second ReAct agent with a Text-to-SQL tool (concept-aware schema retrieval over the EKG, LLM SQL generation, syntax validation that rejects `DELETE`/`DROP`, DuckDB execution with three-attempt retry) and a knowledge-graph tool (1-hop edge retrieval and multi-hop Cypher traversal up to three hops).
 
-The 52 concept-to-schema bridges in the EKG are what make Stage 4 cheap: for a query like *"How many hospitals in a given county are in flood-exposed zones?"*, synonym matching activates `flood_occurrence` and `hospitals`, and a 1-hop traversal returns 12 columns instead of the 150 you would inject under a naive prompt.
+The 56 concept-to-schema bridges in the EKG are what make Stage 4 cheap: for a query like *"How many hospitals in a given county are in flood-exposed zones?"*, synonym matching activates `flood_occurrence` and `hospitals`, and a 1-hop traversal returns 12 columns instead of the 150 you would inject under a naive prompt.
 
 ## Benchmark and evaluation
 
@@ -160,7 +160,7 @@ The test split is 75 cases organised into four tiers:
 | M    | 26 | SQL joins across 2–4 tables (numeric tolerance bands ±100 hex counts, ±10% on averages) |
 | D    | 13 | Transparent disclosure when data is missing, blocked, or sentinel-valued |
 
-Each case yields a 0–5 judge score. Four of those points are deterministic rule-based checks against frozen gold facts; the fifth is an LLM-judged reasoning check on the five statewide Tier K cases, run by Gemini 2.5 Flash — a different model from any pipeline under evaluation, to keep self-evaluation bias bounded. Claim extraction is validated against a 20-case human-annotated sample at 95% precision overall.
+Each case yields a 0–5 judge score. Four of those points are deterministic rule-based checks against frozen gold facts; the fifth is an LLM-judged reasoning check on the five statewide Tier K cases, run by Gemini 2.5 Flash — a different model from any pipeline under evaluation, to keep self-evaluation bias bounded. Claim extraction is validated against a 20-case sample independently labeled by two annotators at 91.7–93.3% precision (Cohen's κ=0.47).
 
 ## The DuckDB backend
 
@@ -176,4 +176,4 @@ Apache 2.0 — see `LICENSE`. The benchmark cases, the EKG, the DDCG, and the pe
 
 ## Anonymity
 
-This repository is the anonymous mirror for EMNLP 2026 double-blind review. Code, data, result artifacts, citations, and acknowledgements will be re-released under their canonical names and DOIs upon acceptance.
+This repository accompanies the paper accepted to the Findings of EMNLP 2026. The DuckDB backend is archived on Zenodo (DOI 10.5281/zenodo.20388029).
